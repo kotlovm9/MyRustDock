@@ -36,6 +36,41 @@ fn without_fields(ini: &str, fields: &[&str]) -> String {
         .filter(|line| !fields.iter().any(|key| line.starts_with(key)))
         .collect()
 }
+// RC1 added a fixed block before notify_position. Discard only its validated fields.
+fn matches_rc1(ini: &str, old: &str) -> bool {
+    let Some((before, after)) = old.split_once("notify_position=") else {
+        return false;
+    };
+    let Some(block) = ini
+        .strip_prefix(before)
+        .and_then(|s| s.strip_suffix(after))
+        .and_then(|s| s.strip_suffix("notify_position="))
+    else {
+        return false;
+    };
+    let mut lines = block.lines();
+    for (key, max) in [
+        ("hg_frost", 100),
+        ("hg_tint", 100),
+        ("hg_refraction", 100),
+        ("hg_saturation", 100),
+        ("hg_surface", 100),
+        ("hyperglass", 1),
+        ("hg_flat_maximized", 1),
+    ] {
+        let Some((name, v)) = lines.next().and_then(|l| l.split_once('=')) else {
+            return false;
+        };
+        if name != key
+            || !v
+                .parse::<u8>()
+                .is_ok_and(|n| n <= max && n.to_string() == v)
+        {
+            return false;
+        }
+    }
+    lines.next().is_none() && block.ends_with('\n')
+}
 type Icons = Vec<(usize, Vec<u8>)>;
 pub fn unpack(bytes: &[u8]) -> io::Result<(Profile, Icons)> {
     let model: Value = serde_json::from_slice(bytes)?;
@@ -51,12 +86,15 @@ pub fn unpack(bytes: &[u8]) -> io::Result<(Profile, Icons)> {
     let normalized = p.serialize();
     // Older backups must still be a canonical serialization for their release.
     if normalized != ini {
-        let v083 = without_fields(&normalized, &["device_monitor=", "hide_device="]);
+        let v091 = without_fields(&normalized, &["bar_length=", "bar_radius="]);
+        let v083 = without_fields(&v091, &["device_monitor=", "hide_device="]);
         let v082 = without_fields(
             &v083,
             &["bar_dark=", "tray_columns=", "tray_size=", "tray_gap="],
         );
-        if v083 != ini
+        if v091 != ini
+            && !matches_rc1(ini, &v091)
+            && v083 != ini
             && v082 != ini
             && without_fields(&v082, &["reveal_delay=", "show_media=", "order="]) != ini
         {
@@ -175,4 +213,21 @@ mod tests {
         assert_eq!(icons.len(), 1);
         assert_eq!(icons[0].0, 0);
     }
+}
+#[test]
+fn imports_091_and_first_preview_without_losing_tray_or_accepting_junk() {
+    let p = Profile {
+        tray: vec![5, 8],
+        ..Default::default()
+    };
+    let old = without_fields(&p.serialize(), &["bar_length=", "bar_radius="]);
+    let rc1=old.replacen("notify_position=", "hg_frost=40\nhg_tint=50\nhg_refraction=67\nhg_saturation=62\nhg_surface=0\nhyperglass=1\nhg_flat_maximized=0\nnotify_position=",1);
+    let archive =
+        |s: &str| serde_json::to_vec(&json!({"version":1,"profile":s,"icons":[]})).unwrap();
+    for ini in [&old, &rc1] {
+        let (restored, _) = unpack(&archive(ini)).unwrap();
+        assert_eq!(restored.serialize(), p.serialize());
+    }
+    assert!(unpack(&archive(&rc1.replace("hg_surface=0", "hg_surface=999"))).is_err());
+    assert!(unpack(&archive(&rc1.replace("hg_tint", "hg_unknown"))).is_err());
 }

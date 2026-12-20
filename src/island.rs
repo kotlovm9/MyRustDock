@@ -182,11 +182,18 @@ fn highlight(img: &mut RgbaImage, b: &Button, h: i32, dark: bool) {
 fn backdrop(w: i32, h: i32, p: &Profile) -> RgbaImage {
     let [red, green, blue] = p.bar_rgb();
     let opacity = p.bar_opacity;
-    let r = (h as f32 * 0.32).round();
+    let r = (h as f32 * p.bar_radius as f32 / 100.)
+        .round()
+        .min(w.min(h) as f32 / 2.);
     RgbaImage::from_fn(w as u32, h as u32, |x, y| {
-        let dx = (r - (x as i32).min(w - 1 - x as i32) as f32).max(0.);
-        let dy = (r - (h - 1 - y as i32) as f32).max(0.);
-        let a = (opacity as f32 * 2.55 * (r + 0.5 - dx.hypot(dy)).clamp(0., 1.)) as u16;
+        let dx = (r - 0.5 - (x as i32).min(w - 1 - x as i32) as f32).max(0.);
+        let dy = (r - 0.5 - (y as i32).min(h - 1 - y as i32) as f32).max(0.);
+        let coverage = if r == 0. {
+            1.
+        } else {
+            (r + 0.5 - dx.hypot(dy)).clamp(0., 1.)
+        };
+        let a = (opacity as f32 * 2.55 * coverage) as u16;
         let c = |v: u8| (v as u16 * a / 255) as u8;
         image::Rgba([c(blue), c(green), c(red), a as u8])
     })
@@ -354,7 +361,7 @@ impl Bar {
             * unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(self.hwnd) }.max(96) as i32
             / 96;
         let area = self.reserve.apply(self.hwnd, w, height, p.bar_reserve);
-        let w = (area.right - area.left).max(1);
+        let (left, w) = crate::layout::bar_span(area.left, area.right, p.bar_length);
         if refresh
             || self
                 .base
@@ -383,7 +390,7 @@ impl Bar {
         }
         if let Some(canvas) = &mut self.canvas {
             if canvas
-                .show(self.hwnd, area.left, area.top, &img, height, 255)
+                .show(self.hwnd, left, area.top, &img, height, 255)
                 .is_ok()
             {
                 unsafe {
@@ -703,5 +710,23 @@ mod tests {
         assert_eq!(load((0, 0), (0, 0)), None);
         assert_eq!(load((5, 10), (15, 50)), Some(75));
         assert_eq!(load((3, 8), (2, 4)), None);
+    }
+}
+
+#[test]
+fn adjustable_corners_follow_the_height_and_reach_square() {
+    let mut p = Profile::default();
+    p.change("bar_radius", 0);
+    let square = backdrop(901, 28, &p);
+    assert_eq!(square.get_pixel(0, 27), square.get_pixel(450, 27));
+    p.change("bar_radius", 50);
+    for h in [22, 28, 52, 104] {
+        let rounded = backdrop(901, h, &p);
+        for x in [0, 900] {
+            for y in [0, h as u32 - 1] {
+                assert_eq!(rounded.get_pixel(x, y)[3], 0);
+            }
+        }
+        assert!(rounded.get_pixel(0, h as u32 / 2)[3] > 0);
     }
 }

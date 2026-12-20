@@ -233,7 +233,7 @@ pub fn choose(hwnd: HWND) -> Option<String> {
     )
 }
 pub fn choose_icon(hwnd: HWND) -> Option<String> {
-    pick_file(hwnd, false, "Значок PNG\0*.png\0")
+    pick_file(hwnd, false, "Иконки и изображения\0*.png;*.ico;*.jpg;*.jpeg\0PNG\0*.png\0ICO\0*.ico\0JPEG\0*.jpg;*.jpeg\0")
 }
 pub fn pick_file(hwnd: HWND, save: bool, filter: &str) -> Option<String> {
     unsafe {

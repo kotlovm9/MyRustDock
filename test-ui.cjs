@@ -63,6 +63,9 @@ for(const kind of ['power','media','wifi','tray','notifications']){
 const s=load('settings');
 const model={order:['power','cpu','media','clock','tray','lang','battery'],options:{max:100,size:70,gap:4,bar_height:28,bar_opacity:80,bar_tray:1,bar_tools:1,battery_pct:1,notify_position:1},tray,other:[],pins:[['k','x','',false],['divider','y','',true]],test:'start'};
 s.update(model);assert.equal(s.messages.pop(),'delay:1350');model.options.delay=1350;model.test='end';s.update(model);assert.equal(s.messages.pop(),'rendered');
+s.all('nav button')[3].click();
+const menus=s.all('section button').filter(b=>b.textContent==='Иконки…');
+assert.equal(menus.length,1);menus[0].click();assert.equal(s.messages.pop(),'icons:k');
 s.all('nav button')[6].click();s.q('#battery_pct').click();assert.equal(s.messages.pop(),'battery_pct:0');
 s.q('select').value=3;s.q('select').onchange();assert.equal(s.messages.pop(),'notify_position:3');
 s.all('nav button')[0].click();s.q('#hide_taskbar').click();assert.equal(s.messages.pop(),'hide_taskbar:1');

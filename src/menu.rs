@@ -22,6 +22,7 @@ struct Row {
     id: i32,
     label: String,
     glyph: char,
+    thumb: Option<RgbaImage>,
     checked: bool,
     line: bool,
 }
@@ -33,6 +34,7 @@ fn rows(p: &Profile, item: Option<&Entry>, pinned: bool, wins: &[Window]) -> Vec
             label,
             glyph,
             line,
+            thumb: None,
             checked: id == 13 && p.hide,
         })
     };
@@ -49,6 +51,7 @@ fn rows(p: &Profile, item: Option<&Entry>, pinned: bool, wins: &[Window]) -> Vec
         }
         if pinned {
             add(2, "Заменить ярлык…".into(), '\u{e8ab}', true);
+            add(26, "Иконки…".into(), '\u{e91b}', false);
             if p.items.iter().filter(|e| !e.divider()).count() > 1 {
                 add(3, "Открепить".into(), '\u{e77a}', false);
             }
@@ -64,6 +67,107 @@ fn rows(p: &Profile, item: Option<&Entry>, pinned: bool, wins: &[Window]) -> Vec
     add(22, "Настройки MyRustDock…".into(), '\u{e713}', false);
     add(21, "Выйти из MyRustDock".into(), '\u{e7e8}', true);
     list
+}
+
+pub enum IconChoice {
+    Cancel,
+    Original,
+    File(String),
+}
+
+fn choice(id: i32, label: &str, glyph: char, image: Option<RgbaImage>) -> Row {
+    Row {
+        id,
+        label: label.into(),
+        glyph,
+        thumb: image,
+        checked: false,
+        line: false,
+    }
+}
+fn icon_options(e: &Entry, recent: &[(String, RgbaImage)]) -> Vec<Row> {
+    let mut original = e.clone();
+    original.icon_path = None;
+    let mut options = vec![
+        choice(1, "Загрузить PNG, ICO или JPG…", '\u{e8e5}', None),
+        choice(2, "Из программы или ярлыка…", '\u{e8b7}', None),
+        choice(
+            3,
+            "Исходная иконка",
+            ' ',
+            Some(crate::skin::icon(&original)),
+        ),
+    ];
+    options[2].checked = e.icon_path.is_none();
+    for (i, (path, img)) in recent.iter().enumerate() {
+        let mut row = choice(
+            10 + i as i32,
+            &format!("Моя иконка {}", i + 1),
+            ' ',
+            Some(img.clone()),
+        );
+        row.line = i == 0;
+        row.checked = e.icon_path.as_deref() == Some(path);
+        options.push(row);
+    }
+    options.push(choice(0, "Отмена", '\u{e711}', None));
+    options
+}
+pub fn icons(
+    owner: HWND,
+    skin: &mut Skin,
+    p: &Profile,
+    screen: RECT,
+    anchor: POINT,
+    e: &Entry,
+) -> io::Result<IconChoice> {
+    use crate::{icons, shell, surface};
+    use std::path::Path;
+    let root = crate::profile::file().with_file_name("Icons");
+    let recent = icons::recent(&root);
+    let cmd = select(owner, skin, p, screen, anchor, icon_options(e, &recent))?;
+    let (image, failure) = match cmd {
+        1 => {
+            let Some(path) = shell::choose_icon(owner) else {
+                return Ok(IconChoice::Cancel);
+            };
+            (
+                icons::read(Path::new(&path)),
+                "Выберите PNG, ICO или JPEG до 32 МБ с размерами до 4096 × 4096 пикселей.",
+            )
+        }
+        2 => {
+            let Some(path) = shell::choose(owner) else {
+                return Ok(IconChoice::Cancel);
+            };
+            (
+                surface::system_icon(&path),
+                "У выбранного файла нет доступной иконки.",
+            )
+        }
+        3 => return Ok(IconChoice::Original),
+        10.. => {
+            return Ok(recent
+                .get((cmd - 10) as usize)
+                .map_or(IconChoice::Cancel, |(path, _)| {
+                    IconChoice::File(path.clone())
+                }))
+        }
+        _ => return Ok(IconChoice::Cancel),
+    };
+    let Some(image) = image else {
+        shell::message(owner, failure);
+        return Ok(IconChoice::Cancel);
+    };
+    let confirm = vec![
+        choice(1, "Применить иконку", ' ', Some(image.clone())),
+        choice(0, "Отмена", '\u{e711}', None),
+    ];
+    if select(owner, skin, p, screen, anchor, confirm)? == 1 {
+        Ok(IconChoice::File(icons::store(&root, &image)?))
+    } else {
+        Ok(IconChoice::Cancel)
+    }
 }
 
 const WINDOW_ROWS: usize = 5;
@@ -163,6 +267,10 @@ impl Layout {
                     }
                 }
             }
+            if let Some(thumb) = &r.thumb {
+                let pad = (self.step - thumb.width() as i32) / 2;
+                crate::skin::blit(&mut img, thumb, self.pad + pad, top + pad, 255);
+            }
             let ink = if p.dark { 250 } else { 25 };
             let mut write = |surface: &mut Surface, x: i32, s: &str, face: &str| {
                 let mask = surface.text_mask(s, (15. * scale).round() as i32, face);
@@ -179,12 +287,14 @@ impl Layout {
                     );
                 }
             };
-            write(
-                &mut icon,
-                self.pad + (9. * scale) as i32,
-                &r.glyph.to_string(),
-                "Segoe MDL2 Assets",
-            );
+            if r.thumb.is_none() {
+                write(
+                    &mut icon,
+                    self.pad + (9. * scale) as i32,
+                    &r.glyph.to_string(),
+                    "Segoe MDL2 Assets",
+                );
+            }
             write(&mut text, self.pad + self.step, &r.label, "Segoe UI");
             if r.checked {
                 write(
@@ -223,16 +333,44 @@ pub struct Context<'a> {
     pub screen: RECT,
 }
 pub fn show(owner: HWND, skin: &mut Skin, p: &Profile, c: Context<'_>) -> io::Result<i32> {
-    let mut all = rows(p, c.item, c.pinned, c.wins);
-    let mut offset = 0usize;
-    let max_offset = c.wins.len().saturating_sub(WINDOW_ROWS);
-    let mut entries = page(&all, offset);
-    let layout = Layout::new(
+    select(
+        owner,
+        skin,
+        p,
         c.screen,
         c.anchor,
+        rows(p, c.item, c.pinned, c.wins),
+    )
+}
+
+fn select(
+    owner: HWND,
+    skin: &mut Skin,
+    p: &Profile,
+    screen: RECT,
+    anchor: POINT,
+    mut all: Vec<Row>,
+) -> io::Result<i32> {
+    let mut offset = 0usize;
+    let max_offset = all
+        .iter()
+        .filter(|r| r.id >= 1000)
+        .count()
+        .saturating_sub(WINDOW_ROWS);
+    let mut entries = page(&all, offset);
+    let layout = Layout::new(
+        screen,
+        anchor,
         entries.len() as i32,
         unsafe { GetDpiForWindow(owner) }.max(96) as f32 / 96.,
     );
+    // Resize once per menu rather than for every hover change.
+    let side = (layout.step * 4 / 5).max(1) as u32;
+    for row in &mut entries {
+        if let Some(img) = row.thumb.as_mut() {
+            *img = image::imageops::resize(img, side, side, image::imageops::FilterType::Lanczos3)
+        }
+    }
     let mut canvas = Surface::new(layout.w, layout.h)?;
     unsafe {
         let hwnd = CreateWindowExW(
@@ -449,5 +587,24 @@ mod tests {
             assert!(r.iter().any(|a| a.id == 22));
             assert!(r.iter().any(|a| a.id == 13 && a.checked));
         }
+    }
+}
+#[test]
+fn separate_icon_menu_preserves_shortcut_command() {
+    let p = Profile::default();
+    let item = Some(&p.items[0]);
+    let entries = rows(&p, item, true, &[]);
+    assert!(entries
+        .iter()
+        .any(|e| e.id == 2 && e.label.contains("ярлык")));
+    assert!(entries
+        .iter()
+        .any(|e| e.id == 26 && e.label.contains("Иконки")));
+    for r in [
+        rows(&p, item, false, &[]),
+        rows(&p, None, false, &[]),
+        rows(&p, p.items.iter().find(|e| e.divider()), true, &[]),
+    ] {
+        assert!(!r.iter().any(|e| e.id == 26));
     }
 }

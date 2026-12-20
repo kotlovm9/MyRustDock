@@ -10,51 +10,12 @@ use image::{
 };
 use std::collections::{BTreeMap, HashMap};
 
-// All working surfaces use premultiplied BGRA for UpdateLayeredWindow.
-pub(crate) fn premultiply(image: &mut RgbaImage) {
-    for p in image.pixels_mut() {
-        let a = p[3] as u16;
-        for v in &mut p.0[..3] {
-            *v = ((*v as u16 * a + 127) / 255) as u8;
-        }
-    }
-}
-pub fn custom_png(path: &str) -> Option<RgbaImage> {
-    let mut reader = image::ImageReader::open(path).ok()?;
-    reader.set_format(image::ImageFormat::Png);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
-    limits.max_alloc = Some(96 * 1024 * 1024);
-    reader.limits(limits);
-    let mut img = reader.decode().ok()?.to_rgba8();
-    if img.width() != img.height() || img.width() < 16 {
-        return None;
-    }
-    for p in img.pixels_mut() {
-        p.0.swap(0, 2)
-    }
-    premultiply(&mut img);
-    if img.width() > 512 {
-        img = resize(&img, 512, 512, FilterType::Lanczos3)
-    }
-    Some(img)
-}
-#[test]
-fn png_read_validates_geometry_and_keeps_alpha() {
-    let file = std::env::temp_dir().join(format!("quaydock-{}-test-icon.png", std::process::id()));
-    let path = file.to_string_lossy();
-    let raw = image::Rgba([255, 0, 0, 128]);
-    RgbaImage::from_pixel(32, 32, raw).save(&file).unwrap();
-    let icon = custom_png(&path).unwrap();
-    assert_eq!(icon.get_pixel(0, 0).0, [0, 0, 128, 128]);
-    RgbaImage::from_pixel(32, 16, raw).save(&file).unwrap();
-    assert!(custom_png(&path).is_none());
-    std::fs::remove_file(&file).unwrap();
-    assert!(custom_png(&path).is_none());
-}
+pub(crate) use crate::icons::premultiply;
 fn tile(text: &str, full: bool) -> RgbaImage {
-    let bin = text == "\u{e74d}";
+    let bin = text
+        .chars()
+        .next()
+        .is_some_and(|c| ('\u{e000}'..='\u{f8ff}').contains(&c));
     let mut font = surface::Surface::new(192, 208).ok();
     let glyph = font.as_mut().map(|f| {
         f.text_mask(
@@ -67,15 +28,26 @@ fn tile(text: &str, full: bool) -> RgbaImage {
             },
         )
     });
+    let left = glyph
+        .as_ref()
+        .and_then(|pixels| {
+            let mut columns =
+                (0..192).filter(|&x| pixels.chunks_exact(192).any(|line| line[x] != 0));
+            let first = columns.next()?;
+            let last = columns.next_back().unwrap_or(first);
+            Some(128 - ((first + last) / 2) as i32)
+        })
+        .unwrap_or(32);
     let hue = text.chars().next().unwrap_or('?') as u32;
     RgbaImage::from_fn(256, 256, |x, y| {
         let dx = ((x as f32 - 127.5).abs() - 72.).max(0.);
         let dy = ((y as f32 - 127.5).abs() - 72.).max(0.);
         let a = (48. - dx.hypot(dy)).clamp(0., 1.);
         let mut k = 0.;
-        if (74..256).contains(&x) && (24..232).contains(&y) {
+        let col = x as i32 - left;
+        if (0..192).contains(&col) && (24..232).contains(&y) {
             if let Some(g) = &glyph {
-                k = g[((y - 24) * 192 + x - 74) as usize] as f32 / 255.;
+                k = g[((y - 24) * 192 + col as u32) as usize] as f32 / 255.;
             }
         }
         let base = if full {
@@ -96,31 +68,85 @@ fn tile(text: &str, full: bool) -> RgbaImage {
         image::Rgba(pixel)
     })
 }
+
+fn installed_icon(e: &Entry) -> Option<RgbaImage> {
+    use std::{env, path::Path};
+    if e.pwa() && e.key.starts_with("file:") && Path::new(&e.target).is_file() {
+        return surface::system_icon(&e.target);
+    }
+    if e.pwa() {
+        let local = env::var_os("LOCALAPPDATA")?;
+        return crate::icons::web_app(Path::new(&local), e);
+    }
+    if e.key == "chatgpt" {
+        return surface::system_icon(&e.args)
+            .or_else(|| surface::system_icon(r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"));
+    }
+    if e.key == "finder" {
+        return surface::system_icon(&e.location(None)?);
+    }
+    if Path::new(&e.target).is_file() {
+        return surface::system_icon(&e.target);
+    }
+    let alternate = match e.key.as_str() {
+        "explr" => r"C:\Apps\FileExplorer\target\release\src-tauri.exe",
+        "antigravity" => r"C:\Program Files\Antigravity\Antigravity.exe",
+        "tasks" => r"C:\Program Files\Google Tasks\Google Tasks.exe",
+        _ => return None,
+    };
+    if Path::new(alternate).is_file() {
+        surface::system_icon(alternate)
+    } else {
+        None
+    }
+}
+
+fn fallback(e: &Entry) -> RgbaImage {
+    // Use distinct Windows symbols for missing built-in apps. Do not copy their artwork.
+    let symbol = match e.key.as_str() {
+        "gmail" => "\u{e715}",
+        "youtube" => "\u{e768}",
+        "tasks" => "\u{e930}",
+        "notebook" => "\u{e736}",
+        "chatgpt" => "\u{e8bd}",
+        "qwen" => "\u{e8f2}",
+        "gemini" => "\u{e735}",
+        "antigravity" => "\u{e81d}",
+        "bionic" => "\u{e950}",
+        "code" => "\u{e943}",
+        "alacritty" => "\u{e756}",
+        "notes" => "\u{e70b}",
+        "explr" => "\u{e8b7}",
+        "finder" => "\u{e838}",
+        "vivaldi" => "\u{e12b}",
+        "cent" => "\u{e774}",
+        _ => {
+            return tile(
+                &e.label
+                    .trim()
+                    .chars()
+                    .next()
+                    .unwrap_or('?')
+                    .to_uppercase()
+                    .to_string(),
+                false,
+            )
+        }
+    };
+    tile(symbol, false)
+}
 pub(crate) fn icon(e: &Entry) -> RgbaImage {
-    if let Some(img) = e.icon_path.as_deref().and_then(custom_png) {
+    if let Some(img) = e
+        .icon_path
+        .as_deref()
+        .and_then(|path| crate::icons::read(std::path::Path::new(path)))
+    {
         return img;
     }
     if e.key == "trash" {
         return tile("\u{e74d}", false);
     }
-    if !e.pwa()
-        && e.key != "chatgpt"
-        && (e.key == "finder" || std::path::Path::new(&e.target).is_file())
-    {
-        if let Some(img) = surface::system_icon(&e.target) {
-            return img;
-        }
-    }
-    let letter = e
-        .label
-        .trim()
-        .chars()
-        .next()
-        .unwrap_or('?')
-        .to_uppercase()
-        .next()
-        .unwrap_or('?');
-    tile(&letter.to_string(), false)
+    installed_icon(e).unwrap_or_else(|| fallback(e))
 }
 fn neutral(dark: bool, alpha: u8) -> image::Rgba<u8> {
     let c = if dark { alpha } else { alpha / 6 };
@@ -229,21 +255,13 @@ impl Skin {
             self.previews.clear()
         }
         let src = self.sources.entry(e.key.clone()).or_insert_with(|| icon(e));
-        let mut img = resize(src, 96, 96, FilterType::Lanczos3);
-        for p in img.pixels_mut() {
-            p.0.swap(0, 2);
-            let a = p[3] as u32;
-            for v in &mut p.0[..3] {
-                *v = (*v as u32 * 255).checked_div(a).unwrap_or(0).min(255) as u8
-            }
-        }
-        let mut out = std::io::Cursor::new(Vec::new());
-        if img.write_to(&mut out, image::ImageFormat::Png).is_err() {
+        let img = resize(src, 96, 96, FilterType::Lanczos3);
+        let Ok(bytes) = crate::icons::png(img) else {
             return String::new();
-        }
+        };
         let url = format!(
             "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+            base64::engine::general_purpose::STANDARD.encode(bytes)
         );
         self.previews.insert(e.key.clone(), url.clone());
         url
@@ -397,4 +415,11 @@ fn fallback_icons_are_derived_from_the_program_not_a_shared_bitmap() {
     a.label = "Alpha".into();
     b.label = "Beta".into();
     assert_ne!(icon(&a), icon(&b));
+}
+#[test]
+fn default_pins_never_show_letters() {
+    for e in crate::profile::original().iter().filter(|e| !e.divider()) {
+        let first = e.label.chars().next().unwrap().to_uppercase().to_string();
+        assert!(icon(e) != tile(&first, false), "{}", e.key);
+    }
 }

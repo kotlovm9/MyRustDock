@@ -1,0 +1,14 @@
+const {JSDOM}=require('jsdom'),assert=require('node:assert/strict'),fs=require('fs');
+let update;const sent=[];
+const dom=new JSDOM(fs.readFileSync('src/flyout.html','utf8').replace('/*tray-ui*/',()=>fs.readFileSync('src/tray-ui.js','utf8')),{runScripts:'dangerously',beforeParse(w){w.chrome={webview:{postMessage:s=>sent.push(s),addEventListener:(_,f)=>update=data=>f({data})}}}});
+const doc=dom.window.document,q=s=>doc.querySelector(s),draw=data=>update({kind:'clock',data,dark:true});
+draw(null);assert.ok(q('#tasks-connect'),'Connect Google Tasks from clock');
+const date=q('.week button.on').dataset.date;
+const model={list:'one',lists:[{id:'one',title:'Личное'},{id:'two',title:'Проект'}],items:[{id:'a',title:'<img onerror=alert(1)>',due:date,done:false},{id:'b',title:'Без срока',due:'',done:false}]};
+const last=()=>JSON.parse(sent.pop().slice(6));
+draw(model);assert.equal(doc.querySelectorAll('.task-row').length,2);assert.equal(q('.task-row img'),null);
+q('.week button.on').click();assert.equal(doc.querySelectorAll('.task-row').length,1);q('.task-row input').click();
+assert.deepEqual(last(),{op:'complete',list:'one',id:'a',done:true});
+draw(model);q('#task-title').value='  Купить билет  ';q('#task-add').click();assert.deepEqual(last(),{op:'add',list:'one',title:'Купить билет',due:date});
+draw(model);q('#task-list').value='two';q('#task-list').dispatchEvent(new dom.window.Event('change'));assert.deepEqual(last(),{op:'load',list:'two'});
+console.log('Calendar, dates, escaped text, create, toggle, lists OK');

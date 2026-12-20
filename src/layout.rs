@@ -41,6 +41,11 @@ pub struct Button {
     pub x: i32,
     pub w: i32,
 }
+pub fn bar_span(left: i32, right: i32, length: i32) -> (i32, i32) {
+    let available = (right - left).max(1);
+    let width = ((available * length + 50) / 100).max(1);
+    (left + (available - width) / 2, width)
+}
 pub fn layout(
     width: i32,
     height: i32,
@@ -263,5 +268,16 @@ mod feedback {
             wifi_icon(Some(true), Some(1)),
             wifi_icon(Some(true), Some(5))
         );
+    }
+}
+#[test]
+fn centered_span_preserves_odd_pixels_and_monitor_offsets() {
+    for (left, right, pct, expected) in [
+        (0, 1920, 75, (240, 1440)),
+        (100, 2021, 100, (100, 1921)),
+        (-1920, 0, 30, (-1248, 576)),
+        (17, 18, 30, (17, 1)),
+    ] {
+        assert_eq!(bar_span(left, right, pct), expected);
     }
 }

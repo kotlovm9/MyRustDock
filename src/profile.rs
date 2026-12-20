@@ -194,6 +194,8 @@ pub struct Profile {
     pub show_notifications: bool,
     pub show_power: bool,
     pub bar_height: i32,
+    pub bar_length: i32,
+    pub bar_radius: i32,
     pub bar_opacity: i32,
     pub cpu: bool,
     pub ram: bool,
@@ -256,6 +258,8 @@ impl Default for Profile {
             show_notifications: true,
             show_power: true,
             bar_height: 28,
+            bar_length: 100,
+            bar_radius: 32,
             bar_opacity: 88,
             cpu: true,
             ram: true,
@@ -509,6 +513,8 @@ impl Profile {
             "tray_size" => self.tray_size = value.clamp(16, 40),
             "tray_columns" => self.tray_columns = value.clamp(3, 12),
             "tray_gap" => self.tray_gap = value.clamp(2, 12),
+            "bar_length" => self.bar_length = value.clamp(30, 100),
+            "bar_radius" => self.bar_radius = value.clamp(0, 50),
             "bar_height" => self.bar_height = value.clamp(22, 52),
             "bar_opacity" => self.bar_opacity = value.clamp(15, 100),
             "cpu" => self.cpu = value != 0,
@@ -570,6 +576,8 @@ impl Profile {
             ("show_power", self.show_power as i32),
             ("island", self.island as i32),
             ("bar_height", self.bar_height),
+            ("bar_length", self.bar_length),
+            ("bar_radius", self.bar_radius),
             ("bar_dark", self.bar_dark as i32),
             ("device_monitor", self.device_monitor as i32),
             ("tray_size", self.tray_size),
@@ -853,4 +861,19 @@ mod tests {
         p.items.insert(1, Entry::custom(r"C:\Apps\Тест=1.exe"));
         assert_eq!(Profile::parse(&p.serialize()).items, p.items);
     }
+}
+
+#[test]
+fn bar_dimensions_round_trip_and_clamp() {
+    let mut p = Profile::default();
+    for (key, n) in [("bar_length", 75), ("bar_radius", 23)] {
+        assert!(p.change(key, n));
+    }
+    let raw = p.serialize();
+    assert!(raw.contains("bar_length=75\n") && raw.contains("bar_radius=23\n"));
+    assert_eq!(Profile::parse(&raw).serialize(), raw);
+    p.change("bar_length", i32::MIN);
+    p.change("bar_radius", i32::MAX);
+    assert!(p.serialize().contains("bar_length=30\n"));
+    assert!(p.serialize().contains("bar_radius=50\n"));
 }

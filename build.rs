@@ -2,7 +2,19 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=assets/logo.ico");
     println!("cargo:rerun-if-changed=assets/logo.rc");
-    if !env::var("TARGET").unwrap().ends_with("windows-msvc") {
+    let target = env::var("TARGET").unwrap();
+    if target == "x86_64-pc-windows-gnu" {
+        let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("logo.o");
+        let status = Command::new("x86_64-w64-mingw32-windres")
+            .args(["-i", "assets/logo.rc", "-O", "coff", "-o"])
+            .arg(&output)
+            .status()
+            .expect("MinGW windres");
+        assert!(status.success());
+        println!("cargo:rustc-link-arg-bin=MyRustDock={}", output.display());
+        return;
+    }
+    if !target.ends_with("windows-msvc") {
         return;
     }
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("logo.res");

@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as temp:
         source=file.read_text(encoding='utf8')
         file.write_text(source.replace('cfg(not(windows))','cfg(all())').replace('cfg(windows)','cfg(any())'),encoding='utf8')
     (path/'portable').mkdir()
+    shutil.copytree('assets',path/'assets')
     for f in ['portable/tests.rs','portable/Cargo.toml','portable/Cargo.lock','profile.ini']:shutil.copy(f,path/f)
     def test():
         return subprocess.run(['cargo','test','--offline','--locked','--quiet','--manifest-path','portable/Cargo.toml','--target-dir',str(root/'portable'/'target')],cwd=path,capture_output=True,text=True,encoding="utf-8",errors="replace")
@@ -19,6 +20,9 @@ with tempfile.TemporaryDirectory() as temp:
     if result.returncode:raise RuntimeError(result.stderr+result.stdout)
     print(result.stdout)
     for name,old,new in [
+        ('icons','longest.min(512)','longest.min(64)'),
+        ('icons','(side - img.height()) / 2','(side - img.height()) / 3'),
+        ('icons','.take(6)','.take(9)'),
         ('devices','*n <= 100','*n < 100'),
         ('devices','row["connected"] == false','row["connected"] == true'),
         ('devices','seen.insert(d.id)','!seen.insert(d.id)'),
@@ -37,7 +41,7 @@ with tempfile.TemporaryDirectory() as temp:
         ('tray_protocol','r.pid == pid','r.pid != pid'),
         ('tray_protocol','msg.operation == 0 || r.callback == 0','true'),
         ('tray_decode','0x34753423','0x34753424'),
-        ('behavior','>= u64::from(delay)','> u64::from(delay)'),('behavior','(x as f32 - cx) * travel','(x as f32 - cx) * 0.9 * travel'),('layout','if media_visible && p.show_media','if !media_visible && p.show_media'),('layout','(width - cw) / 2','(width - cw) / 3'),('behavior','t * t * t *','t * t *'),('behavior','corner >= 2','corner == 2'),('behavior','pins.insert(i, id)','pins.insert(i.min(0), id)'),('profile','clamp(22, 52)','clamp(22, 95)'),('profile','value.clamp(0, 3)','value.clamp(0, 6)'),('battery','i32::from(n)','i32::from(n.min(0))'),('backup','model["version"] != 1','model["version"] == 1')]:
+        ('behavior','>= u64::from(delay)','> u64::from(delay)'),('behavior','(x as f32 - cx) * travel','(x as f32 - cx) * 0.9 * travel'),('layout','if media_visible && p.show_media','if !media_visible && p.show_media'),('layout','(width - cw) / 2','(width - cw) / 3'),('behavior','t * t * t *','t * t *'),('behavior','corner >= 2','corner == 2'),('behavior','pins.insert(i, id)','pins.insert(i.min(0), id)'),('profile','clamp(30, 100)','clamp(20, 100)'),('layout','(available - width) / 2','(available - width) / 3'),('profile','clamp(22, 52)','clamp(22, 95)'),('profile','value.clamp(0, 3)','value.clamp(0, 6)'),('battery','i32::from(n)','i32::from(n.min(0))'),('backup','model["version"] != 1','model["version"] == 1')]:
         src=path/'src'/(name+'.rs')
         original=src.read_text(encoding='utf8')
         assert old in original,old

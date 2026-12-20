@@ -21,6 +21,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             ShowWindow(hwnd, SW_HIDE);
         }
         WM_DPICHANGED => {
+            if GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_THICKFRAME != 0 {
+                preferences_frame(hwnd);
+            }
             let r = &*(lp as *const RECT);
             SetWindowPos(
                 hwnd,
@@ -68,6 +71,28 @@ fn window_theme(hwnd: HWND, dark: bool) {
         );
     }
 }
+
+fn preferences_frame(hwnd: HWND) {
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    unsafe {
+        let dpi = GetDpiForWindow(hwnd);
+        for (slot, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let size = GetSystemMetricsForDpi(metric, dpi);
+            let icon = LoadImageW(
+                GetModuleHandleW(null()),
+                std::ptr::without_provenance(1),
+                IMAGE_ICON,
+                size,
+                size,
+                LR_SHARED,
+            );
+            if !icon.is_null() {
+                SendMessageW(hwnd, WM_SETICON, slot as usize, icon as isize);
+            }
+        }
+    }
+}
+
 // A system backdrop covers the entire HWND, including the corners outside
 // the WebView content. SetWindowRgn owns the only clip for this popup.
 unsafe fn configure_flyout(hwnd: HWND, controller: &ICoreWebView2Controller) {
@@ -121,7 +146,11 @@ impl Settings {
                 },
                 class,
                 wide("MyRustDock  ·  Настройки").as_ptr(),
-                if fly { WS_POPUP } else { WS_OVERLAPPEDWINDOW },
+                if fly {
+                    WS_POPUP
+                } else {
+                    WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+                },
                 (sw - w) / 2,
                 (sh - h) / 2,
                 w,
@@ -135,6 +164,9 @@ impl Settings {
                 return Err(std::io::Error::last_os_error().into());
             }
             window_theme(hwnd, true);
+            if !fly {
+                preferences_frame(hwnd);
+            }
             let host = Host(hwnd);
             let data = std::path::PathBuf::from(
                 std::env::var_os("LOCALAPPDATA")
@@ -230,9 +262,13 @@ impl Settings {
             page.view.NavigateToString(PCWSTR(
                 wide(
                     &(if fly {
-                        include_str!("flyout.html")
+                        include_str!("flyout.html").to_owned()
                     } else {
+                        use base64::Engine;
+                        let logo = base64::engine::general_purpose::STANDARD
+                            .encode(include_bytes!("../assets/logo.ico"));
                         include_str!("settings.html")
+                            .replace("/*app-logo*/", &format!("data:image/x-icon;base64,{logo}"))
                     })
                     .replace("/*tray-ui*/", include_str!("tray-ui.js")),
                 )
@@ -243,6 +279,46 @@ impl Settings {
     }
     pub fn hwnd(&self) -> HWND {
         self.host.0
+    }
+    pub fn maximized(&self) -> bool {
+        unsafe { IsZoomed(self.hwnd()) != 0 }
+    }
+    pub fn window_command(&self, command: &str) {
+        unsafe {
+            let h = self.hwnd();
+            match command {
+                "drag" => {
+                    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+                        GetAsyncKeyState, ReleaseCapture, VK_LBUTTON,
+                    };
+                    if GetAsyncKeyState(VK_LBUTTON as i32) >= 0 {
+                        return;
+                    }
+                    let mut pt = POINT::default();
+                    GetCursorPos(&mut pt);
+                    ReleaseCapture();
+                    let pos = ((pt.y as u16 as usize) << 16) | pt.x as u16 as usize;
+                    SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, pos as isize);
+                }
+                "close" => {
+                    PostMessageW(h, WM_CLOSE, 0, 0);
+                }
+                "maximize" => {
+                    ShowWindow(
+                        h,
+                        if self.maximized() {
+                            SW_RESTORE
+                        } else {
+                            SW_MAXIMIZE
+                        },
+                    );
+                }
+                "minimize" => {
+                    ShowWindow(h, SW_MINIMIZE);
+                }
+                _ => {}
+            }
+        }
     }
     pub fn show(&self) {
         unsafe {

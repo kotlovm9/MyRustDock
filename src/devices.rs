@@ -63,7 +63,11 @@ fn device(row: &Value) -> Option<Device> {
         name,
         kind: text("kind"),
         via: text("via"),
-        level: text("level"),
+        level: if row["level"].is_string() {
+            text("level")
+        } else {
+            text("levelText")
+        },
         detail: text("detail"),
         asleep,
         charging: row["charging"] == true,
@@ -78,6 +82,11 @@ pub fn parse(input: &str) -> Option<Vec<Device>> {
         return None;
     }
     let data: Value = serde_json::from_str(input.trim_start_matches('\u{feff}')).ok()?;
+    let data = if data["version"] == 1 {
+        &data["devices"]
+    } else {
+        &data
+    };
     let mut seen = std::collections::BTreeSet::new();
     Some(
         data.as_array()?
@@ -191,25 +200,45 @@ fn status_file() -> Option<Vec<Device>> {
     }
     parse(&std::fs::read_to_string(path).ok()?)
 }
+
+fn executable(root: &std::path::Path) -> Option<PathBuf> {
+    let path = root.join("BatteryHub/BatteryHub.exe");
+    path.is_file().then_some(path)
+}
 fn sample() -> Sample {
-    if let Some(items) = status_file() {
+    // Don't query the same receivers twice when a separate monitor is actively reporting.
+    if let Some(items) = status_file().filter(|v| !v.is_empty()) {
         return Sample {
             data: Some(items),
             message: "BatteryHub · фоновый монитор",
             interval: 5,
         };
     }
-    let program = std::env::var_os("ProgramFiles")
-        .map(PathBuf::from)
-        .map(|p| p.join("BatteryHub/BatteryHub.exe"));
-    let Some(path) = program.filter(|p| p.is_file()) else {
-        return Sample{data:None,message:"Установите BatteryHub или запустите его портативную версию с поддержкой status.json.",interval:15};
+    let bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| executable(exe.parent()?));
+    let portable = bundled.is_some();
+    let Some(path) =
+        bundled.or_else(|| executable(std::path::Path::new(&std::env::var_os("ProgramFiles")?)))
+    else {
+        return Sample {
+            data: None,
+            message: "Нет папки BatteryHub. Распакуйте весь архив MyRustDock и повторите опрос.",
+            interval: 15,
+        };
     };
     let data = read_cli(path);
     let message = match &data {
-        Some(v) if v.is_empty() => "BatteryHub не обнаружил подключённых устройств.",
+        Some(devices) if devices.is_empty() && portable => {
+            "BatteryHub Portable · устройств не найдено. Разбудите устройство и нажмите «Обновить»."
+        }
+        Some(devices) if devices.is_empty() => "BatteryHub не обнаружил подключённых устройств.",
+        Some(_) if portable => "BatteryHub Portable · опрос каждые 30 с",
         Some(_) => "BatteryHub · опрос каждые 30 с",
-        _ => "Нет ответа BatteryHub. Повторите опрос.",
+        None if portable => {
+            "BatteryHub Portable не ответил. Проверьте папку BatteryHub и повторите опрос."
+        }
+        None => "Нет ответа BatteryHub. Повторите опрос.",
     };
     Sample {
         data,
@@ -224,7 +253,8 @@ fn read_cli(path: PathBuf) -> Option<Vec<Device>> {
         os::windows::process::CommandExt,
         process::{Command, Stdio},
     };
-    let mut child = Command::new(path)
+    let mut child = Command::new(&path)
+        .current_dir(path.parent()?)
         .arg("--json")
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
@@ -311,4 +341,19 @@ mod tests {
             Profile::parse("order=dev-1,dev-bad,dev-002f000000000001,clock,dev-002f000000000001\n");
         assert_eq!(p.order.len(), crate::profile::TOOLS.len() + 1);
     }
+}
+#[cfg(windows)]
+#[test]
+#[ignore = "Requires the portable distribution next to this test executable"]
+fn bundled_monitor_reads_devices_without_an_installation() {
+    let result = sample();
+    assert!(result.data.is_some(), "{}", result.message);
+    assert!(result.message.contains("Portable"), "{}", result.message);
+}
+#[test]
+fn live_and_background_batteryhub_agree_on_the_same_widget() {
+    let live = parse(r#"[{"name":"Keyboard","key":"kb:12","level":"High","percent":67}]"#).unwrap();
+    let background=parse(r#"{"version":1,"devices":[{"name":"Keyboard","key":"kb:12","levelText":"High","percent":67,"live":true,"connected":true}]}"#).unwrap();
+    assert_eq!(live, background);
+    assert!(parse(r#"{"version":2,"devices":[]}"#).is_none());
 }

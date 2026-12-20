@@ -87,3 +87,7 @@ mod installation {
         );
     }
 }
+#[path="../src/tasks.rs"]
+pub mod tasks;
+#[path="../src/icons.rs"]
+pub mod icons;

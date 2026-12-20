@@ -214,7 +214,7 @@ impl Dock {
                 item
             })
             .collect();
-        let model = serde_json::json!({"devices":list,"device_note":devices.message,"order":self.p.order,"tray":self.bar.tray.model(&self.p,&mut self.skin),"options":data,"pins":pins,"other":other,"startup":crate::startup::enabled(),"test":test});
+        let model = serde_json::json!({"maximized":panel.maximized(),"devices":list,"device_note":devices.message,"order":self.p.order,"tray":self.bar.tray.model(&self.p,&mut self.skin),"options":data,"pins":pins,"other":other,"startup":crate::startup::enabled(),"test":test});
         if self.ui_test {
             if let Ok(dir) = std::env::var("QUAYDOCK_RENDER_DIR") {
                 let _ = std::fs::write(
@@ -303,6 +303,7 @@ impl Dock {
             "tray" => self.tray_change(value)?,
             "pinoutside" if self.bar.under_mouse() => self.tray_change(&format!("{value},end"))?,
             "ready" => self.sync_settings(),
+            "window" => panel.window_command(value),
             "startup" => {
                 if let Err(err) = crate::startup::set(value == "1") {
                     shell::message(parent, &err.to_string());
@@ -347,29 +348,12 @@ impl Dock {
                     self.save()?;
                 }
             }
-            "icon" | "default_icon" => {
-                let Some(e) = self
-                    .p
-                    .items
-                    .iter_mut()
-                    .find(|e| e.key == value && !e.divider())
-                else {
-                    return Ok(());
-                };
-                e.icon_path = if key == "icon" {
-                    let Some(path) = shell::choose_icon(parent) else {
-                        return Ok(());
-                    };
-                    if crate::skin::custom_png(&path).is_none() {
-                        shell::message(parent,"Выберите квадратный PNG от 16 до 4096 пикселей. Для чёткого изображения рекомендуется 256 × 256 или больше.");
-                        return Ok(());
-                    }
-                    Some(path)
-                } else {
-                    None
-                };
-                self.skin.invalidate_icon(value);
-                self.save()?;
+            "icons" | "default_icon" => {
+                let mut pt = POINT::default();
+                unsafe {
+                    GetCursorPos(&mut pt);
+                }
+                self.change_icon(parent, pt, value, key == "default_icon")?;
             }
             "divider" => {
                 self.p.add_divider(self.p.items.len());
@@ -487,6 +471,48 @@ impl Dock {
         shell::launch(self.hwnd, e);
         self.next_scan = Instant::now();
     }
+    fn change_icon(
+        &mut self,
+        owner: HWND,
+        anchor: POINT,
+        key: &str,
+        reset: bool,
+    ) -> io::Result<()> {
+        use menu::IconChoice;
+        let Some(i) = self
+            .p
+            .items
+            .iter()
+            .position(|e| e.key == key && !e.divider())
+        else {
+            return Ok(());
+        };
+        let choice = if reset {
+            IconChoice::Original
+        } else {
+            match menu::icons(
+                owner,
+                &mut self.skin,
+                &self.p,
+                self.screen,
+                anchor,
+                &self.p.items[i],
+            ) {
+                Ok(v) => v,
+                Err(err) => {
+                    shell::message(owner, &format!("Не удалось сохранить иконку. {err}"));
+                    return Ok(());
+                }
+            }
+        };
+        self.p.items[i].icon_path = match choice {
+            IconChoice::Cancel => return Ok(()),
+            IconChoice::Original => None,
+            IconChoice::File(path) => Some(path),
+        };
+        self.skin.invalidate_icon(key);
+        self.save()
+    }
     fn context(&mut self, point: POINT) -> io::Result<bool> {
         let local_x = point.x - self.origin.x - self.canvas.w / 2;
         let i = hit(&self.row, local_x as f32, self.p.gap as f32 * self.scale);
@@ -587,6 +613,12 @@ impl Dock {
             13 => self.p.hide = !self.p.hide,
             22 => {
                 crate::send(Event::Settings);
+                return Ok(true);
+            }
+            26 => {
+                if let Some(e) = entry.as_ref() {
+                    self.change_icon(self.hwnd, anchor, &e.key, false)?;
+                }
                 return Ok(true);
             }
             25 => {
@@ -741,7 +773,21 @@ impl Dock {
                     }
                 }
                 if let Some(panel) = &self.settings {
-                    if !test {
+                    if test {
+                        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+                        if unsafe { GetWindowLongW(panel.hwnd(), GWL_STYLE) as u32 & WS_CAPTION }
+                            != 0
+                        {
+                            return Err(io::Error::other("System caption still visible"));
+                        }
+                        for size in [ICON_SMALL, ICON_BIG] {
+                            if unsafe { SendMessageW(panel.hwnd(), WM_GETICON, size as usize, 0) }
+                                == 0
+                            {
+                                return Err(io::Error::other("Missing settings window icon"));
+                            }
+                        }
+                    } else {
                         panel.show();
                     }
                     self.sync_settings();
@@ -751,6 +797,7 @@ impl Dock {
                 self.panels.resize();
                 if let Some(panel) = &self.settings {
                     panel.resize();
+                    panel.update(serde_json::json!({"frameMaximized":panel.maximized()}));
                 }
             }
             Event::Setting(text) => self.setting(&text)?,

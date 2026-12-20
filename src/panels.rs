@@ -29,6 +29,7 @@ pub struct Panels {
     last: Option<Instant>,
     bottom: bool,
     revealed: bool,
+    agenda: crate::tasks_win::Agenda,
 }
 impl Panels {
     pub fn device_id(&self) -> Option<u64> {
@@ -95,7 +96,8 @@ impl Panels {
                 "tray" => grid.0,
                 "media" => 400,
                 "sound" | "trash" | "battery" => 292,
-                "calculator" | "clock" => 312,
+                "calculator" => 312,
+                "clock" => 656,
                 _ => 360,
             })
             .min(sw);
@@ -155,6 +157,10 @@ impl Panels {
         self.rx = None;
         self.data = match self.kind.as_str() {
             _ if self.device_id().is_some() => Value::Null,
+            "clock" => {
+                self.agenda.start(json!({"op":"load"}), None);
+                Value::Null
+            }
             "media" => self.media.clone(),
             "wifi" | "bluetooth" | "notifications" => {
                 self.rx = Some(controls::background(self.kind.clone(), cmd));
@@ -179,7 +185,9 @@ impl Panels {
             } else {
                 Value::Null
             };
-            let data = if self.device_id().is_some() {
+            let data = if self.kind == "clock" {
+                self.agenda.data.clone()
+            } else if self.device_id().is_some() {
                 tray.devices
                     .lookup(&self.kind)
                     .map_or(Value::Null, |d| d.model())
@@ -187,7 +195,7 @@ impl Panels {
                 self.data.clone()
             };
             h.apply_theme(p.bar_dark);
-            h.update(json!({"kind":self.kind,"dark":p.bar_dark,"rgb":p.bar_rgb(),"tray":model,"data":data,"loading":self.rx.is_some(),"battery":battery.map(|v|v.0),"charging":battery.is_some_and(|v|v.1),"position":p.notify_position}))
+            h.update(json!({"taskBusy":self.agenda.busy(),"kind":self.kind,"dark":p.bar_dark,"rgb":p.bar_rgb(),"tray":model,"data":data,"loading":self.rx.is_some(),"battery":battery.map(|v|v.0),"charging":battery.is_some_and(|v|v.1),"position":p.notify_position}))
         }
     }
     fn fit(&self, height: i32) {
@@ -218,6 +226,30 @@ impl Panels {
             return;
         }
         if self.kind.is_empty() {
+            return;
+        }
+        if let Some(msg) = cmd.strip_prefix("tasks:") {
+            if self.kind != "clock" || self.agenda.busy() || msg.len() > 16384 {
+                return;
+            }
+            let Ok(mut request) = serde_json::from_str::<Value>(msg) else {
+                return;
+            };
+            let file = if request["op"] == "connect" {
+                let Some(path) = crate::shell::pick_file(
+                    self.host.as_ref().unwrap().hwnd(),
+                    false,
+                    "Google OAuth Desktop\0*.json\0",
+                ) else {
+                    return;
+                };
+                request = json!({"op":"load"});
+                Some(path.into())
+            } else {
+                None
+            };
+            self.agenda.start(request, file);
+            self.sync(p, tray, skin);
             return;
         }
         if let Some(size) = cmd.strip_prefix("fit:") {
@@ -312,6 +344,9 @@ impl Panels {
         self.sync(p, tray, skin);
     }
     pub fn tick(&mut self, p: &Profile, tray: &Tray, skin: &mut Skin, over_bar: bool) -> bool {
+        if self.agenda.poll() && self.kind == "clock" {
+            self.sync(p, tray, skin)
+        }
         let Some(start) = self.started else {
             return false;
         };

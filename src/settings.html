@@ -42,19 +42,54 @@ h2{font-size:13.5px;margin:22px 6px 5px;font-weight:600}
 @media(max-width:740px){aside{width:60px;padding:12px 6px}.search,nav small,nav button span:last-child{display:none}main{padding:14px 9px}.row{flex-wrap:wrap}.slider{width:100%}.sample{position:static}.top .stat{display:none}}
 .top.arrange{justify-content:space-between;gap:2px;min-height:40px;padding:2px 6px;overflow-x:auto;scrollbar-width:thin}
 .arrange .tool{color:inherit;display:flex;align-items:center;gap:4px;justify-content:center;flex:none;font-size:11px;padding:5px 6px;min-width:28px;height:29px;cursor:grab;background:transparent;border-color:transparent}.tool.inactive{opacity:.42}.tool:hover,.tool.over{background:#ffffff24;opacity:1}.tool.over{border-color:#339aff}.tool .glyph{font-size:15px}
-.moving{opacity:.55!important;cursor:grabbing!important}.arrange .tool>*{pointer-events:none}</style>
+.moving{opacity:.55!important;cursor:grabbing!important}.arrange .tool>*{pointer-events:none}
+body{padding-top:36px}
+#caption{position:absolute;inset:0 0 auto;display:flex;align-items:stretch;height:36px;background:var(--bg);color:var(--fg);font-size:12px}
+#caption .drag{min-width:0;flex:1;display:flex;align-items:center;gap:9px;padding-left:13px;overflow:hidden;white-space:nowrap;touch-action:none}
+#caption img{width:20px;height:20px;pointer-events:none}
+#caption span{color:var(--muted)}
+#caption button{background:transparent;padding:0;width:46px;color:inherit;border:0;border-radius:0;display:grid;place-items:center}
+#caption button:hover{background:#ffffff16}
+#caption [data-window=close]:hover{background:#c42b1c;color:white}
+#caption svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1}
+#caption button:not(.zoomed) .restore,#caption button.zoomed .expand{display:none}
+</style>
+<header id="caption">
+ <div class="drag"><img alt="" draggable="false">MyRustDock <span>·</span><span>Настройки</span></div>
+ <button data-window="minimize" title="Свернуть" aria-label="Свернуть"><svg viewBox="0 0 12 12"><path d="M1 6.5h10"/></svg></button>
+ <button data-window="maximize" title="Развернуть" aria-label="Развернуть"><svg viewBox="0 0 12 12"><rect class="expand" x="1.5" y="1.5" width="9" height="9"/><path class="restore" d="M1.5 3.5h7v7h-7zM3.5 3.5v-2h7v7h-2"/></svg></button>
+ <button data-window="close" title="Закрыть" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="m1 1 10 10M1 11 11 1"/></svg></button>
+</header>
 <aside><label class="search"><span class="glyph">&#xe721;</span><input type="search" id="search" placeholder="Поиск" aria-label="Поиск настроек"></label><nav></nav></aside>
 <main><h1></h1><div id="preview" class="sample"><div id="stage"></div><div class="hint"></div></div><section></section></main>
 <script>
 const bridge=window.chrome.webview,send=s=>bridge.postMessage(s);
 /*tray-ui*/
+const logo='/*app-logo*/';
+if(logo.startsWith('data:')) document.querySelector('#caption img').src=logo;
+const handle=document.querySelector('#caption .drag');
+let origin=null;
+handle.onpointerdown=e=>{if(e.button===0){origin=[e.clientX,e.clientY];handle.setPointerCapture(e.pointerId)}};
+handle.onpointermove=e=>{
+ if(!origin||!(e.buttons&1)||Math.hypot(e.clientX-origin[0],e.clientY-origin[1])<4)return;
+ origin=null;handle.releasePointerCapture(e.pointerId);send('window:drag')
+};
+handle.onlostpointercapture=()=>{origin=null};
+handle.ondblclick=()=>send('window:maximize');
+document.querySelectorAll('#caption button').forEach(b=>b.onclick=()=>send('window:'+b.dataset.window));
+function windowState(zoomed){
+ const button=document.querySelector('#caption [data-window=maximize]');
+ button.classList.toggle('zoomed',zoomed);
+ button.title=zoomed?'Восстановить':'Развернуть';
+ button.setAttribute('aria-label',button.title);
+}
 const pages=[
 ["Общие","","",[["Система",["hide_taskbar","Скрывать панель задач Windows","На всех мониторах, пока работает MyRustDock. При выходе панель вернётся.",""],["startup","Запускать при входе в Windows","Один запуск для обеих панелей из текущей папки.",""],["island","Верхняя панель","Перед включением отключите Mac Island & Dock в Windhawk.",""]]]],
 ["Поведение","","Нижний док",[["Автоскрытие",["hide","Скрывать док","Подведите курсор к нижнему краю экрана.",""],["reveal_delay","Задержка открытия",0,2000,20,"мс"],["delay","Задержка скрытия",0,3000,50,"мс"],["speed","Длительность движения",100,700,10,"мс"]],["Расположение",["screen_edge","У нижнего края экрана","Выключите, чтобы разместить док над панелью задач.",""],["edge","Отступ снизу",0,100,1,"пкс"]]]],
 ["Внешний вид","","Нижний док",[["Оформление",["dark","Тёмное стекло","Применяется к нижнему доку и его контекстному меню.",""],["opacity","Плотность фона",10,100,1,"%"]],["Значки",["size","Размер",32,120,1,"пкс"],["max","При наведении",32,180,1,"пкс"],["gap","Интервал",0,20,1,"пкс"],["names","Подписи","Показывать название при наведении.",""]]]],
 ["Приложения и разделители","","Нижний док",[]],
 ["Окна и анимации","","Нижний док",[["Окна",["running","Запущенные приложения","Добавлять незакреплённые приложения до их закрытия.",""],["previews","Миниатюры окон","Крестик в заголовке закрывает только выбранное окно.",""]],["Анимации",["bounce","Запуск программы","Значок подпрыгивает при открытии.",""],["opening","Открытие окна","Плавное появление.",""],["minimizing","Сворачивание и восстановление","Окно сворачивается к значку в доке.",""],["genie","Эффект «Джинн»","Сужение окна по изогнутой траектории.",""],["genie_ms","Длительность эффекта",180,800,10,"мс"],["closing","Закрытие окна","Уменьшение с плавным затуханием.",""]]]],
-["Расположение и вид","","Верхняя панель",[["Панель у верхнего края",["bar_reserve","Закрепить панель","Резервировать место над развёрнутыми окнами.",""],["bar_dark","Тёмная тема панели","Общее оформление верхней панели и её всплывающих меню.",""],["bar_height","Высота",22,52,1,"пкс"],["bar_opacity","Плотность фона",15,100,1,"%"],["bar_fullscreen","Скрывать в полноэкранном режиме","Скрывать обе панели и отключать реакцию на край экрана.",""]]]],
+["Расположение и вид","","Верхняя панель",[["Панель у верхнего края",["bar_reserve","Закрепить панель","Резервировать место над развёрнутыми окнами.",""],["bar_dark","Тёмная тема панели","Общее оформление верхней панели и её всплывающих меню.",""],["bar_length","Длина панели",30,100,1,"%"],["bar_height","Высота",22,52,1,"пкс"],["bar_radius","Скругление углов",0,50,1,"%"],["bar_opacity","Плотность фона",15,100,1,"%"],["bar_fullscreen","Скрывать в полноэкранном режиме","Скрывать обе панели и отключать реакцию на край экрана.",""]]]],
 ["Кнопки панели","","Верхняя панель",[["Приложения и инструменты",["active_app","Активное приложение","Значок и название текущего окна.",""],["bar_tray","Трей","Стрелка трея и закреплённые значки.",""],["bar_tools","Системные кнопки","Язык, сеть, звук, Bluetooth, калькулятор, питание, корзина и уведомления.",""],["show_media","Плеер","Обложка и название остаются на панели при паузе. Нажмите для управления.",""]],["Производительность",["cpu","Загрузка процессора (CPU)","Показывает загрузку процессора.",""],["ram","Использование памяти (RAM)","Показывает долю занятой оперативной памяти.",""],["vram","Занято видеопамяти (VRAM)","Занятая выделенная память наиболее загруженного видеоадаптера.",""]],["Часы по центру",["bar_date","День недели и дата","Короткий формат даты перед часами.",""],["seconds","Секунды","Показывать время с точностью до секунды.",""]],["Системные значки",["show_power","Питание","Сон, блокировка, гибернация и выключение.",""],["show_lang","Язык ввода","Текущая раскладка.",""],["show_wifi","Wi-Fi","Доступные сети и переключатель Wi-Fi.",""],["show_sound","Звук","Громкость и отключение звука.",""],["show_bluetooth","Bluetooth","Поиск устройств, сопряжение и переключение Bluetooth.",""],["show_calc","Калькулятор","Быстрые вычисления.",""],["show_battery","Батарея","Заливка зависит от уровня заряда.",""],["battery_pct","Проценты заряда","Подпись рядом с батареей.",""],["show_trash","Корзина","Количество и объём файлов.",""],["show_notifications","Уведомления","Встроенное окно с историей.",""]]]],
 ["Закрепления","","Верхняя панель",[["Сетка трея",["tray_size","Размер значков",16,40,1,"пкс"],["tray_columns","Значков в ряду",3,12,1,"шт."],["tray_gap","Интервал",2,12,1,"пкс"]]]]
 ];
@@ -103,7 +138,7 @@ function apps(){
     node('div',divider?'Разделитель':name,r,'name');
     const actions=node('div','',r,'actions');
     if(!divider){
-      button(actions,'Значок…','icon:'+key).title='Выбрать квадратный PNG, лучше от 256 × 256';
+      button(actions,'Иконки…','icons:'+key).title='Загрузить PNG, ICO, JPEG или взять иконку из программы';
       if(custom)button(actions,'Сбросить','default_icon:'+key).title='Вернуть штатный значок';
     }
     button(actions,'←','move:'+i+','+(i-1),i===0).title='Переместить влево';
@@ -115,6 +150,8 @@ function preview(o){
  stage.replaceChildren();
  if(page>=5){
     const bar=node('div','',stage,'top');
+    bar.style.width=(o.bar_length??100)+'%';
+    bar.style.borderRadius=Math.round((o.bar_radius??32)*o.bar_height/100)+'px';
     bar.style.height=o.bar_height+'px';bar.style.background='rgba('+(o.bar_dark===0?'241,243,247':'36,41,46')+','+o.bar_opacity/100+')';
     bar.style.color=o.bar_dark===0?'#20232b':'white';
     if(page===7)trayGrid(section.querySelector('[data-pinned=false]'),o.tray_size,o.tray_columns,o.tray_gap);
@@ -174,7 +211,7 @@ function picker(row,id,label,options){
 }
 function devices(){
  node('h2','Беспроводные устройства',section);
- control(['device_monitor','Заряд устройств','Отдельный виджет для каждого устройства BatteryHub. Переносите виджеты на панели или в предпросмотре.','\ue83f']);
+ control(['device_monitor','Заряд устройств','BatteryHub Portable входит в комплект. Перетащите виджет каждого устройства на нужное место.','\ue83f']);
  if(!state.options.device_monitor)return;
  const info=card(section,'BatteryHub',state.device_note||'Проверяю подключённые устройства…','\ue9e9');
  button(info,'Обновить','refresh_devices');
@@ -228,7 +265,7 @@ function render(){
         const selected=rows.filter(r=>!q||[name,title,group,...r.slice(1,3)].join(' ').toLowerCase().includes(q));
         if(selected.length){node('h2',q?name+' · '+title:title,section);selected.forEach(r=>{if(!matches.has(r[0]))control(r);matches.add(r[0])})}
     }
-    if(i===3&&(!q||('приложения программы ярлык разделитель закрепить добавить').includes(q)))apps()
+    if(i===3&&(!q||('приложения программы ярлык разделитель закрепить добавить иконки значок png ico jpeg jpg').includes(q)))apps()
  });
  if((page===7&&!q)||(q&&'меню приложений способ открытия значок трей incy'.includes(q)))trayMenuOptions(state.tray);
  if((!q&&!page)||(q&&'резервная копия восстановить экспорт'.includes(q))){
@@ -245,6 +282,8 @@ function render(){
 $('#search').oninput=()=>{render();main.scrollTop=0};
 window.onresize=()=>{if(state&&page)preview(state.options)};
 function receive({data}){
+ if('frameMaximized' in data){windowState(data.frameMaximized);return}
+ windowState(!!data.maximized);
  if(pointerBusy){window.pendingModel=data;return}
  state=data;
  const focus=document.activeElement.dataset,focused=document.activeElement.id;
