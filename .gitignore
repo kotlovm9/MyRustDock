@@ -1,0 +1,7 @@
+target/
+*.exe
+*.dll
+node_modules/
+*.dpapi
+client_secret*.json
+credentials.json

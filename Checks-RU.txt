@@ -1,0 +1,12 @@
+Публичная сборка MyRustDock 0.9.1 для Windows 11 x64
+
+Исходная точка — QuayDock 0.9.1. Убраны растровые ресурсы прототипа. Добавлены отрисовка фона, разделителей, индикаторов, корзины, системные значки и буквенные замены. Обновлены видимое имя программы и значок EXE. Сохранены внутренние имена профиля, автозапуска, классов окон и библиотеки трея для совместимости.
+
+Выполнены cargo fmt, cargo test --release --locked (85 тестов Windows), cargo clippy --release --all-targets с запретом предупреждений, проверка восьми разделов настроек и встроенных меню в Chromium и jsdom. Программа собрана на Windows x64 с Rust MSVC. Тестовые запуски --smoke и --settings-test завершились с кодом 0. Успешные тесты не гарантируют совместимость со всеми версиями сторонних приложений или конкретным оборудованием.
+
+Сценарии интерфейса для Windows
+npm install --no-save jsdom@27 playwright-core playwright
+npx playwright install chromium
+node check-ui.cjs
+node test-ui.cjs
+node check-browser.cjs

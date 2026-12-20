@@ -1,0 +1,267 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Настройки MyRustDock</title>
+<style>
+:root{color-scheme:dark;--bg:#23252a;--card:#2d2f34;--border:#3b3d42;--fg:#f3f3f4;--muted:#b7b8bd;--blue:#0786fa}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;background:var(--bg);color:var(--fg);font:13px "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none}
+aside{width:274px;flex:none;padding:16px 7px 20px 10px;overflow:auto}
+.search{background:#34363c;border-radius:24px;padding:0 12px;display:flex;align-items:center;gap:8px;margin:0 8px 13px;height:34px;color:var(--muted)}
+#search{border:0;background:none;font:inherit;outline:none;min-width:0;width:100%}
+.search:focus-within{box-shadow:inset 0 -2px var(--blue)}
+.glyph{font:16px "Segoe Fluent Icons","Segoe MDL2 Assets";color:#e4e4e5}
+button{cursor:pointer;font:inherit;border:1px solid #ffffff10;background:#3a3c42;border-radius:6px;color:inherit;padding:7px 13px}
+button:hover{background:#44474f}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid #5bb2ff;outline-offset:2px}
+nav button{display:flex;align-items:center;gap:13px;position:relative;text-align:left;width:100%;height:36px;margin:2px 0;background:none;border:none;padding:0 15px;font-size:12.5px}
+nav button.on,nav button:hover{background:#34363b}nav button.on:before{content:"";position:absolute;left:0;height:17px;width:4px;background:var(--blue);border-radius:3px}
+nav small{padding:11px 15px 6px;display:block;font-weight:600;font-size:11px;color:#a6a8b1;margin:10px 7px 2px;border-top:1px solid #ffffff13}
+main{flex:1;overflow:auto;min-width:0;padding:20px 25px 48px 12px;scrollbar-color:#51535a transparent}
+h1{margin:0 0 16px;font-size:23px;letter-spacing:-.38px;font-weight:600}
+h2{font-size:13.5px;margin:22px 6px 5px;font-weight:600}
+.row,.sample{display:flex;border:1px solid var(--border);background:var(--card);border-radius:6px;align-items:center;gap:16px;padding:14px 19px;margin:4px 0;min-height:70px}
+.row:hover{background:#303238}.row .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.row small,.hint{display:block;color:var(--muted);font-size:11.5px;line-height:1.45;margin-top:3px}
+.switch{appearance:none;flex:none;width:38px;height:21px;border-radius:22px;border:0;background:#606165;position:relative;transition:background .18s;cursor:pointer;margin:0}
+.switch:before{content:"";display:block;width:16px;height:16px;position:absolute;left:2.5px;top:2.5px;background:#fff;box-shadow:0 1px 3px #0003;border-radius:50%;transition:transform .18s}
+.switch:checked{background:var(--blue)}.switch:checked:before{transform:translateX(17px)}
+.slider{display:flex;align-items:center;gap:12px;width:43%}input[type=range]{width:100%;min-width:55px;accent-color:var(--blue);cursor:pointer}output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+.sample{flex-direction:column;justify-content:center;min-height:96px;gap:8px;overflow:hidden;padding:15px 16px 11px;position:sticky;top:0;z-index:2}
+#stage{display:flex;width:100%;justify-content:center;align-items:center;min-height:46px;overflow:auto;scrollbar-width:thin}
+.strip{display:flex;justify-content:center;align-items:center;border-radius:18px;border:1px solid #ffffff36;padding:6px 9px;box-shadow:inset 0 1px #ffffff18;max-width:100%;overflow:visible}
+.tile{display:grid;place-items:center;flex:none;cursor:grab;height:var(--size);width:var(--size);border-radius:7px;transition:transform .18s;position:relative}
+.tile img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.tile:hover{transform:scale(var(--zoom));z-index:3}.tile.over{box-shadow:inset 3px 0 #148aff}
+.divider{width:calc(var(--size)*.32)}.divider:before{content:"";height:72%;width:1px;background:currentColor;opacity:.5}
+.top{background:#232733;display:flex;align-items:center;justify-content:space-between;width:100%;border-radius:0 0 9px 9px;position:relative;color:white;padding:0 12px;font-size:12px;white-space:nowrap}
+.top .middle{position:absolute;left:50%;transform:translateX(-50%);font-weight:600}
+.top>div{display:flex;gap:10px;align-items:center;max-width:37%;overflow:hidden}
+.top .stat{font-size:9px;line-height:1.16;text-align:center}
+.appicon{height:32px;width:32px;object-fit:contain}
+.actions{display:flex;gap:5px;flex-wrap:wrap;max-width:68%}.actions button{font-size:12px}.hint{text-align:center}
+@media(max-width:950px){aside{width:223px}main{padding-right:15px}.row{padding:13px;gap:11px}}
+@media(max-width:740px){aside{width:60px;padding:12px 6px}.search,nav small,nav button span:last-child{display:none}main{padding:14px 9px}.row{flex-wrap:wrap}.slider{width:100%}.sample{position:static}.top .stat{display:none}}
+.top.arrange{justify-content:space-between;gap:2px;min-height:40px;padding:2px 6px;overflow-x:auto;scrollbar-width:thin}
+.arrange .tool{color:inherit;display:flex;align-items:center;gap:4px;justify-content:center;flex:none;font-size:11px;padding:5px 6px;min-width:28px;height:29px;cursor:grab;background:transparent;border-color:transparent}.tool.inactive{opacity:.42}.tool:hover,.tool.over{background:#ffffff24;opacity:1}.tool.over{border-color:#339aff}.tool .glyph{font-size:15px}
+.moving{opacity:.55!important;cursor:grabbing!important}.arrange .tool>*{pointer-events:none}</style>
+<aside><label class="search"><span class="glyph">&#xe721;</span><input type="search" id="search" placeholder="Поиск" aria-label="Поиск настроек"></label><nav></nav></aside>
+<main><h1></h1><div id="preview" class="sample"><div id="stage"></div><div class="hint"></div></div><section></section></main>
+<script>
+const bridge=window.chrome.webview,send=s=>bridge.postMessage(s);
+/*tray-ui*/
+const pages=[
+["Общие","","",[["Система",["hide_taskbar","Скрывать панель задач Windows","На всех мониторах, пока работает MyRustDock. При выходе панель вернётся.",""],["startup","Запускать при входе в Windows","Один запуск для обеих панелей из текущей папки.",""],["island","Верхняя панель","Перед включением отключите Mac Island & Dock в Windhawk.",""]]]],
+["Поведение","","Нижний док",[["Автоскрытие",["hide","Скрывать док","Подведите курсор к нижнему краю экрана.",""],["reveal_delay","Задержка открытия",0,2000,20,"мс"],["delay","Задержка скрытия",0,3000,50,"мс"],["speed","Длительность движения",100,700,10,"мс"]],["Расположение",["screen_edge","У нижнего края экрана","Выключите, чтобы разместить док над панелью задач.",""],["edge","Отступ снизу",0,100,1,"пкс"]]]],
+["Внешний вид","","Нижний док",[["Оформление",["dark","Тёмное стекло","Применяется к нижнему доку и его контекстному меню.",""],["opacity","Плотность фона",10,100,1,"%"]],["Значки",["size","Размер",32,120,1,"пкс"],["max","При наведении",32,180,1,"пкс"],["gap","Интервал",0,20,1,"пкс"],["names","Подписи","Показывать название при наведении.",""]]]],
+["Приложения и разделители","","Нижний док",[]],
+["Окна и анимации","","Нижний док",[["Окна",["running","Запущенные приложения","Добавлять незакреплённые приложения до их закрытия.",""],["previews","Миниатюры окон","Крестик в заголовке закрывает только выбранное окно.",""]],["Анимации",["bounce","Запуск программы","Значок подпрыгивает при открытии.",""],["opening","Открытие окна","Плавное появление.",""],["minimizing","Сворачивание и восстановление","Окно сворачивается к значку в доке.",""],["genie","Эффект «Джинн»","Сужение окна по изогнутой траектории.",""],["genie_ms","Длительность эффекта",180,800,10,"мс"],["closing","Закрытие окна","Уменьшение с плавным затуханием.",""]]]],
+["Расположение и вид","","Верхняя панель",[["Панель у верхнего края",["bar_reserve","Закрепить панель","Резервировать место над развёрнутыми окнами.",""],["bar_dark","Тёмная тема панели","Общее оформление верхней панели и её всплывающих меню.",""],["bar_height","Высота",22,52,1,"пкс"],["bar_opacity","Плотность фона",15,100,1,"%"],["bar_fullscreen","Скрывать в полноэкранном режиме","Скрывать обе панели и отключать реакцию на край экрана.",""]]]],
+["Кнопки панели","","Верхняя панель",[["Приложения и инструменты",["active_app","Активное приложение","Значок и название текущего окна.",""],["bar_tray","Трей","Стрелка трея и закреплённые значки.",""],["bar_tools","Системные кнопки","Язык, сеть, звук, Bluetooth, калькулятор, питание, корзина и уведомления.",""],["show_media","Плеер","Обложка и название остаются на панели при паузе. Нажмите для управления.",""]],["Производительность",["cpu","Загрузка процессора (CPU)","Показывает загрузку процессора.",""],["ram","Использование памяти (RAM)","Показывает долю занятой оперативной памяти.",""],["vram","Занято видеопамяти (VRAM)","Занятая выделенная память наиболее загруженного видеоадаптера.",""]],["Часы по центру",["bar_date","День недели и дата","Короткий формат даты перед часами.",""],["seconds","Секунды","Показывать время с точностью до секунды.",""]],["Системные значки",["show_power","Питание","Сон, блокировка, гибернация и выключение.",""],["show_lang","Язык ввода","Текущая раскладка.",""],["show_wifi","Wi-Fi","Доступные сети и переключатель Wi-Fi.",""],["show_sound","Звук","Громкость и отключение звука.",""],["show_bluetooth","Bluetooth","Поиск устройств, сопряжение и переключение Bluetooth.",""],["show_calc","Калькулятор","Быстрые вычисления.",""],["show_battery","Батарея","Заливка зависит от уровня заряда.",""],["battery_pct","Проценты заряда","Подпись рядом с батареей.",""],["show_trash","Корзина","Количество и объём файлов.",""],["show_notifications","Уведомления","Встроенное окно с историей.",""]]]],
+["Закрепления","","Верхняя панель",[["Сетка трея",["tray_size","Размер значков",16,40,1,"пкс"],["tray_columns","Значков в ряду",3,12,1,"шт."],["tray_gap","Интервал",2,12,1,"пкс"]]]]
+];
+const $=s=>document.querySelector(s),nav=$('nav'),section=$('section'),main=$('main'),stage=$('#stage');
+const node=(tag,text,parent,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n};
+const icon=(glyph,parent)=>node('span',glyph,parent,'glyph');
+let state,page=2,drag=null,ready=false;
+function switchTo(i){page=i;$('#search').value='';render();main.scrollTop=0}
+pages.forEach(([title,glyph,group],i)=>{
+ if(group&&pages[i-1][2]!==group)node('small',group,nav);
+ const b=node('button','',nav);b.title=title;icon(glyph,b);node('span',title,b);
+ b.onclick=()=>switchTo(i)
+});
+function button(parent,label,cmd,disabled=false){
+ const b=node('button',label,parent);b.disabled=disabled;b.onclick=()=>send(cmd);return b
+}
+function card(parent,title,subtitle,glyph){
+ const r=node('div','',parent,'row');icon(glyph,r);const n=node('div',title,r,'name');if(subtitle)node('small',subtitle,n);return r
+}
+function control([key,title,a,b,step,unit]){
+ const r=card(section,title,unit?'':a,unit?'\ue9e9':b);
+ const holder=unit?node('div','',r,'slider'):r;
+ const input=node('input','',holder);input.type=unit?'range':'checkbox';input.id=key;input.setAttribute('aria-label',title);
+ r.onclick=e=>{if(!unit&&e.target!==input)input.click()};
+ if(unit){
+   const out=node('output','',holder);Object.assign(input,{min:a,max:b,step});
+   input.min=key==='max'?state.options.size:a;input.value=state.options[key];
+   input.oninput=()=>{out.textContent=input.value+' '+unit;preview({...state.options,[key]:Number(input.value)})};
+   out.textContent=input.value+' '+unit;
+ }else{input.className='switch';input.checked=key==='startup'?state.startup:!!state.options[key]}
+ input.onchange=()=>send(key+':'+(unit?input.value:Number(input.checked)))
+}
+function apps(){
+ node('h2','Настройка дока',section);
+ const add=card(section,'Добавить в док','Программы и ярлыки также можно перетащить на док.','\ue710');
+ button(add,'Приложение…','add');button(add,'Разделитель','divider');
+ if(state.other.length){
+    node('h2','Сейчас запущены',section);
+    for(const [key,n] of state.other)button(card(section,n,'','\ue737'),'Закрепить','pin:'+key)
+ }
+ node('h2','Порядок значков',section);
+ const count=state.pins.filter(p=>!p[3]).length;
+ state.pins.forEach(([key,name,src,divider,custom],i)=>{
+    const r=node('div','',section,'row');
+    if(divider)icon('\ue948',r);else node('img','',r,'appicon').src=src;
+    node('div',divider?'Разделитель':name,r,'name');
+    const actions=node('div','',r,'actions');
+    if(!divider){
+      button(actions,'Значок…','icon:'+key).title='Выбрать квадратный PNG, лучше от 256 × 256';
+      if(custom)button(actions,'Сбросить','default_icon:'+key).title='Вернуть штатный значок';
+    }
+    button(actions,'←','move:'+i+','+(i-1),i===0).title='Переместить влево';
+    button(actions,'→','move:'+i+','+(i+1),i===state.pins.length-1).title='Переместить вправо';
+    button(actions,divider?'Убрать':'Открепить','unpin:'+key,!divider&&count===1)
+ })
+}
+function preview(o){
+ stage.replaceChildren();
+ if(page>=5){
+    const bar=node('div','',stage,'top');
+    bar.style.height=o.bar_height+'px';bar.style.background='rgba('+(o.bar_dark===0?'241,243,247':'36,41,46')+','+o.bar_opacity/100+')';
+    bar.style.color=o.bar_dark===0?'#20232b':'white';
+    if(page===7)trayGrid(section.querySelector('[data-pinned=false]'),o.tray_size,o.tray_columns,o.tray_gap);
+    const move=(key,to)=>{
+      const order=[...state.order],from=order.indexOf(key);
+      if(from===to||to<0||to>=order.length)return;
+      order.splice(from,1);order.splice(to,0,key);send('order:'+order.join(','))
+    };
+    const glyphs={power:'\ue7e8',cpu:'CPU',ram:'RAM',vram:'VRAM',active_app:'Окно',media:'\ue8d6',clock:'12:00',tray:'\ue76b',lang:'RU',wifi:'\ue701',sound:'\ue767',bluetooth:'\ue702',calc:'\ue8ef',battery:'\ue83f',trash:'\ue74d',notifications:'\uea8f'};
+    const labels={clock:'Часы',tray:'Трей',lang:'Язык',media:'Плеер',power:'Питание',calc:'Калькулятор',sound:'Звук',battery:'Батарея',active_app:'Активное приложение',trash:'Корзина',notifications:'Уведомления'};
+    bar.classList.add('arrange');
+    for(const key of state.order){
+     if(key.startsWith('dev-')){
+       const d=state.devices?.find(v=>v.id===key);
+       if(!d)continue;
+       const tile=node('button','',bar,'tool');tile.dataset.tool=key;tile.title=d.name;
+       const n=node('span',d.percent??'—',tile);
+       n.style.cssText='font:600 11px "Segoe UI";line-height:15px;min-width:19px;border-bottom:2px solid '+(d.asleep||d.percent==null?'#98a0a9':d.charging?'#41d2f1':d.percent<=15?'#f84e55':d.percent<=30?'#f4b43a':'#3bd479');
+       if(!d.visible)tile.classList.add('inactive');
+       movable(tile,'[data-tool]',dest=>move(key,state.order.indexOf(dest?.dataset.tool)),dir=>move(key,state.order.indexOf(key)+dir));
+       continue
+     }
+     const visible=key==='clock'||!!o[key==='tray'?'bar_tray':(['cpu','ram','vram','active_app'].includes(key)?key:'show_'+key)];
+     const tile=node('button','',bar,'tool');tile.dataset.tool=key;tile.title=labels[key]||key.toUpperCase();
+     if(!visible)tile.classList.add('inactive');
+     if(key==='clock')node('span',o.seconds?'12:00:00':'12:00',tile);
+     else if(key==='battery'){const n=node('span','',tile);n.style.cssText='display:block;width:19px;height:10px;background:linear-gradient(90deg,#4cdb70 74%,transparent 74%);border:1px solid #ccc;border-radius:3px';if(o.battery_pct)node('span','74%',tile)}
+     else if(key==='tray'){icon(glyphs[key],tile);for(const id of state.tray.pinned){const found=state.tray.icons.find(i=>i[0]===id);if(found){const img=node('img','',tile);img.src=found[2];img.width=16;img.draggable=false}}}
+     else if(glyphs[key]?.length===1)icon(glyphs[key],tile);else node('span',glyphs[key],tile);
+     movable(tile,'[data-tool]',dest=>move(key,state.order.indexOf(dest?.dataset.tool)),dir=>move(key,state.order.indexOf(key)+dir));
+    }
+    $('.hint').textContent='Перетащите кнопку или используйте Alt + ← / →. Часы разделяют стороны панели.';return
+ }
+ const strip=node('div','',stage,'strip');
+ const avail=stage.clientWidth-26;
+ const units=state.pins.reduce((n,p)=>n+(p[3]?.32:1),0);
+ const scale=Math.min(.62,avail/(units*o.size+o.gap*Math.max(0,state.pins.length-1)));
+ strip.style.cssText='--size:'+o.size*scale+'px;--zoom:'+Math.min(1.7,Math.max(1,o.max/o.size))+';gap:'+o.gap*scale+'px;color:'+(o.dark?'white':'#333')+';background:rgba('+(o.dark?'26,27,31':'237,239,244')+','+(.15+.85*o.opacity/100)+')';
+ state.pins.forEach(([key,name,src,divider],i)=>{
+    const tile=node('div','',strip,'tile'+(divider?' divider':''));tile.title=divider?'Разделитель':name;
+    if(!divider){const img=node('img','',tile);img.src=src;img.draggable=false}
+    tile.draggable=true;
+    tile.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move'};
+    tile.ondragover=e=>{if(drag!==null){e.preventDefault();tile.classList.add('over')}};
+    tile.ondragleave=()=>tile.classList.remove('over');
+    tile.ondrop=e=>{e.preventDefault();tile.classList.remove('over');if(drag!==null&&i!==drag)send('move:'+drag+','+i);drag=null};
+    tile.ondragend=()=>{drag=null;strip.querySelectorAll('.over').forEach(n=>n.classList.remove('over'))}
+ });
+ $('.hint').textContent='Перетаскивайте значки и разделители, чтобы изменить порядок'
+}
+let chosenIcon;
+function picker(row,id,label,options){
+ const input=node('select','',row);input.id=id;input.setAttribute('aria-label',label);
+ input.style.cssText='max-width:48%;padding:7px 10px;background:#393c44;border:1px solid #50535b;border-radius:6px;color:inherit';
+ for(const [value,name] of options)node('option',name,input).value=value;
+ return input
+}
+function devices(){
+ node('h2','Беспроводные устройства',section);
+ control(['device_monitor','Заряд устройств','Отдельный виджет для каждого устройства BatteryHub. Переносите виджеты на панели или в предпросмотре.','\ue83f']);
+ if(!state.options.device_monitor)return;
+ const info=card(section,'BatteryHub',state.device_note||'Проверяю подключённые устройства…','\ue9e9');
+ button(info,'Обновить','refresh_devices');
+ const icons={mouse:'\ue962',keyboard:'\ue765',controller:'\ue7fc',headset:'\ue95b',headphones:'\ue7f6',phone:'\ue8ea'};
+ for(const d of state.devices||[]){
+    const level=d.percent==null?(d.level||'Нет данных'):d.percent+'%';
+    const row=card(section,d.name,[level,d.charging?'Заряжается':'',d.asleep?'Сон':'',d.via].filter(Boolean).join(' · '),icons[d.kind]||'\ue83f');
+    const sw=node('input','',row,'switch');sw.type='checkbox';sw.id='switch-'+d.id;sw.checked=d.visible;
+    sw.setAttribute('aria-label',d.name);sw.onchange=()=>send('show_device:'+d.id+','+Number(sw.checked));
+ }
+}
+function trayMenuOptions(t){
+ if(!t.icons.length)return;
+ node('h2','Меню приложений',section);
+ const item=card(section,'Приложение','Выберите значок, для которого не открывается меню.','\ue71d');
+ const app=picker(item,'menu-icon','Приложение',t.icons);
+ const row=card(section,'Способ открытия',' ','\ue700');
+ const mode=picker(row,'menu-mode','Способ открытия',[[0,'Автоматически'],[1,'Правый клик'],[2,'Команда меню'],[3,'Правый клик с координатами'],[4,'Как в 0.8.2'],[5,'Левый клик']]);
+ app.value=t.icons.some(([id])=>id===chosenIcon)?chosenIcon:(t.incy||t.icons[0][0]);
+ const select=()=>{
+    mode.value=t.modes?.[app.value]??0;
+    row.querySelector('small').textContent=t.registered&&!t.registered.includes(app.value)?
+      'Нет регистрации значка. Перезапустите приложение при работающем MyRustDock.':
+      (app.value===t.incy&&mode.value==='0'?'Для INCY включён режим Java. Если значок не реагирует, попробуйте «Левый клик».':'Действует в трее и на верхней панели.');
+ };
+ app.onchange=()=>{chosenIcon=app.value;select()};
+ mode.onchange=()=>send('menu_mode:'+app.value+','+mode.value);
+ select()
+}
+function render(){
+ if(!state)return;
+ section.replaceChildren();
+ const q=$('#search').value.trim().toLowerCase();
+ nav.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i===page&&!q));
+ $('h1').textContent=q?'Результаты поиска':pages[page][0];
+ $('#preview').style.display=q||!page?'none':'flex';
+ if(!q&&page)preview(state.options);
+ if((page===6&&!q)||(q&&('заряд устройства беспроводные batteryhub мышь клавиатура наушники геймпад'.includes(q)||state.devices?.some(d=>d.name.toLowerCase().includes(q)))))devices();
+ if((page===6&&!q)||(q&&'трей уведомления положение угол'.includes(q))){
+ const row=card(section,'Положение уведомлений','Угол экрана для окна MyRustDock.','\uea8f');
+ const select=picker(row,'notify_position','Положение уведомлений',['Слева вверху','Справа вверху','Слева внизу','Справа внизу'].map((n,i)=>[i,n]));
+ select.value=state.options.notify_position;select.onchange=()=>send('notify_position:'+select.value);
+ }
+ if((page===7&&!q)||(q&&'значки трея закрепления'.includes(q))){
+ node('h2','Закреплённые значки трея',section);trayEditor(section,state.tray)
+ }
+ const matches=new Set();
+ pages.forEach(([name,,group,groups],i)=>{
+    if(!q&&i!==page)return;
+    for(const [title,...rows] of groups){
+        const selected=rows.filter(r=>!q||[name,title,group,...r.slice(1,3)].join(' ').toLowerCase().includes(q));
+        if(selected.length){node('h2',q?name+' · '+title:title,section);selected.forEach(r=>{if(!matches.has(r[0]))control(r);matches.add(r[0])})}
+    }
+    if(i===3&&(!q||('приложения программы ярлык разделитель закрепить добавить').includes(q)))apps()
+ });
+ if((page===7&&!q)||(q&&'меню приложений способ открытия значок трей incy'.includes(q)))trayMenuOptions(state.tray);
+ if((!q&&!page)||(q&&'резервная копия восстановить экспорт'.includes(q))){
+    node('h2','Резервные копии',section);
+    const copy=card(section,'Сохранить обе панели','Оформление, значки PNG, разделители и порядок трея.','\ue74e');
+    button(copy,'Сохранить…','backup');button(copy,'Восстановить…','restore');
+ }
+ if(!q&&!page){
+    node('h2','Восстановление',section);
+    button(card(section,'Исходная раскладка и оформление','Сбросит обе панели и закрепления. Автозапуск сохранится.','\ue777'),'Вернуть…','reset')
+ }
+ if(!section.childElementCount)node('div','Попробуйте другое название настройки.',section,'hint')
+}
+$('#search').oninput=()=>{render();main.scrollTop=0};
+window.onresize=()=>{if(state&&page)preview(state.options)};
+function receive({data}){
+ if(pointerBusy){window.pendingModel=data;return}
+ state=data;
+ const focus=document.activeElement.dataset,focused=document.activeElement.id;
+ render();if(focus.tool||focus.key)[...document.querySelectorAll('[data-tool],[data-key]')].find(n=>focus.tool?n.dataset.tool===focus.tool:n.dataset.key===focus.key)?.focus({preventScroll:true});if(focused)document.getElementById(focused)?.focus({preventScroll:true});
+ if(data.test&&!ready){
+    const checks=['startup','hide','opacity','divider','genie_ms','bar_height','battery_pct','tray-editor'];
+    for(page=0;page<pages.length;page++){
+        render();
+        if(page===3){if(!$('.divider')||!$('.tile img')||!$('.actions'))return}
+        else if(page===7){if(!section.querySelector(".zone"))return}else if(!document.getElementById(checks[page]))return
+    }
+    page=1;render();
+    if(data.test==='start'){$('#delay').value='1350';$('#delay').onchange();return}
+    if(data.options.delay!==1350)return;
+ }
+ if(!ready){ready=true;send('rendered')}
+}
+bridge.addEventListener('message',receive);
+send('ready')
+</script></html>

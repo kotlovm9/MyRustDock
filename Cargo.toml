@@ -1,0 +1,25 @@
+[package]
+name = "MyRustDock"
+version = "0.9.1"
+edition = "2021"
+
+[lib]
+name="quay_tray"
+path="src/bridge.rs"
+crate-type=["cdylib"]
+test=false
+doctest=false
+
+[dependencies]
+base64="=0.22.1"
+webview2-com = "=0.39.1"
+windows = {version = "=0.62.2", features=["Networking_Connectivity","Networking_NetworkOperators","Media_Control","Storage_Streams","Devices_Radios","Win32_UI_Accessibility","UI_Notifications_Management","Foundation_Collections","Win32_System_Com_StructuredStorage","Win32_System_Variant","Win32_Media_Audio_Endpoints","Win32_Media_Audio","Devices_Enumeration","Devices_Bluetooth","Win32_Graphics_Gdi","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_System_Com","Win32_System_Registry","Win32_Storage_FileSystem"]}
+serde_json = "1"
+image = { version = "=0.25.10", default-features = false, features = ["png","jpeg"] }
+windows-sys = { version = "=0.61.2", features = [
+ "Win32_Storage_Packaging_Appx","Win32_Foundation","Win32_System_DataExchange","Win32_System_Shutdown","Win32_System_SystemServices","Win32_NetworkManagement_WiFi","Win32_NetworkManagement_Ndis", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_Accessibility","Win32_System_Power","Win32_System_Performance","Win32_Globalization","Win32_UI_TextServices", "Win32_System_Registry","Win32_Security",
+ "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Controls_Dialogs",
+ "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_System_LibraryLoader",
+ "Win32_System_Threading","Win32_System_Com","Win32_System_SystemInformation",
+ "Win32_Storage_FileSystem","Win32_Media_Multimedia","Win32_Media"
+] }
